@@ -1,0 +1,93 @@
+# yaml-language-server: $schema=https://agentgateway.dev/schema/config
+
+gateways:
+  default:
+    port: 4000
+
+frontendPolicies:
+  tracing:
+    host: jaeger:4317
+    protocol: grpc
+    randomSampling: true
+
+mcp:
+  policies:
+
+    jwtAuth:
+      mode: strict
+
+      issuer: http://keycloak.local:8080/realms/mcp-realm
+
+      jwks:
+        url: http://keycloak.local:8080/realms/mcp-realm/protocol/openid-connect/certs
+
+    mcpAuthorization:
+      rules:
+
+        # Read-only tools
+        - allow: |
+            has(jwt.realm_access) &&
+            has(jwt.realm_access.roles) &&
+            (
+              "viewer" in jwt.realm_access.roles ||
+              "operator" in jwt.realm_access.roles ||
+              "administrator" in jwt.realm_access.roles
+            ) &&
+            mcp.tool.name in [
+              "list_servers",
+              "get_server_details",
+              "get_servers_by_environment",
+              "list_tickets",
+              "get_ticket_details",
+              "get_tickets_by_status"
+            ]
+
+        # Ticket modifications
+        - allow: |
+            has(jwt.realm_access) &&
+            has(jwt.realm_access.roles) &&
+            (
+              "operator" in jwt.realm_access.roles ||
+              "administrator" in jwt.realm_access.roles
+            ) &&
+            mcp.tool.name in [
+              "create_ticket",
+              "close_ticket"
+            ]
+
+        # Server restart
+        - allow: |
+            has(jwt.realm_access) &&
+            has(jwt.realm_access.roles) &&
+            (
+              "operator" in jwt.realm_access.roles ||
+              "administrator" in jwt.realm_access.roles
+            ) &&
+            mcp.tool.name == "restart_server"
+
+        # AWS Knowledge MCP
+        - allow: |
+            has(jwt.realm_access) &&
+            has(jwt.realm_access.roles) &&
+            (
+              "viewer" in jwt.realm_access.roles ||
+              "operator" in jwt.realm_access.roles ||
+              "administrator" in jwt.realm_access.roles
+            ) &&
+            mcp.tool.target == "aws-knowledge"
+
+  targets:
+
+    - name: infrastructure
+      mcp:
+        host: http://infrastructure-mcp:8001/mcp
+
+    - name: tickets
+      mcp:
+        host: http://ticket-mcp:8003/mcp
+
+    - name: aws-knowledge
+      mcp:
+        host: https://knowledge-mcp.global.api.aws
+
+ui: {}

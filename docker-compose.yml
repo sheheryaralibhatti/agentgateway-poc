@@ -1,0 +1,164 @@
+services:
+
+  infrastructure-api:
+    build:
+      context: ./infrastructure-api
+    container_name: infrastructure-api
+    restart: unless-stopped
+
+
+  infrastructure-mcp:
+    build:
+      context: ./infrastructure-mcp
+    container_name: infrastructure-mcp
+    environment:
+      INFRASTRUCTURE_API_URL: http://infrastructure-api:8000
+    depends_on:
+      - infrastructure-api
+    restart: unless-stopped
+
+
+  ticket-api:
+    build:
+      context: ./ticket-api
+    container_name: ticket-api
+    restart: unless-stopped
+
+
+  ticket-mcp:
+    build:
+      context: ./ticket-mcp
+    container_name: ticket-mcp
+    environment:
+      TICKET_API_URL: http://ticket-api:8002
+    depends_on:
+      - ticket-api
+    restart: unless-stopped
+
+
+  agentgateway:
+    image: cr.agentgateway.dev/agentgateway:v1.8.1
+
+    container_name: agentgateway
+
+    ports:
+      - "127.0.0.1:4000:4000"
+
+    volumes:
+      - ./agentgateway/config.yaml:/config.yaml:ro
+      - ./auth/jwks.json:/auth/jwks.json:ro
+
+    command:
+      - "-f"
+      - "/config.yaml"
+
+    depends_on:
+      - infrastructure-mcp
+      - ticket-mcp
+
+    restart: unless-stopped
+    
+  open-webui:
+    image: ghcr.io/open-webui/open-webui:main
+
+    container_name: open-webui
+
+    ports:
+      - "127.0.0.1:3000:8080"
+
+    environment:
+      OLLAMA_BASE_URL: http://host.docker.internal:11434
+      WEBUI_SECRET_KEY: "${WEBUI_SECRET_KEY}"
+      ENABLE_TOOL_SERVERS: "True"
+      ENABLE_OAUTH: "True"
+      ENABLE_OAUTH_SIGNUP: "True"
+      OAUTH_PROVIDER_NAME: Keycloak
+      OAUTH_CLIENT_ID: ${OPENWEBUI_OAUTH_CLIENT_ID}
+      OAUTH_CLIENT_SECRET: ${OPENWEBUI_OAUTH_CLIENT_SECRET}
+      OPENID_PROVIDER_URL: http://keycloak.local:8080/realms/mcp-realm/.well-known/openid-configuration
+      OPENID_REDIRECT_URI: http://localhost:3000/oauth/oidc/callback
+      WEBUI_URL: http://localhost:3000
+      OAUTH_SCOPES: "openid email profile offline_access"
+    volumes:
+      - open-webui-data:/app/backend/data
+    depends_on:
+      - agentgateway
+      - keycloak
+    restart: unless-stopped
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.3
+    container_name: keycloak
+
+    command:
+      - start-dev
+
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KC_HOSTNAME: http://keycloak.local:8080
+
+    ports:
+      - "127.0.0.1:8080:8080"
+
+    volumes:
+      - keycloak-data:/opt/keycloak/data
+
+    networks:
+      default:
+        aliases:
+          - keycloak.local
+    restart: unless-stopped
+
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    container_name: prometheus
+
+    ports:
+      - "127.0.0.1:9090:9090"
+
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:12.1.0
+    container_name: grafana
+
+    ports:
+      - "127.0.0.1:3001:3000"
+
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+
+    volumes:
+      - grafana-data:/var/lib/grafana
+
+    depends_on:
+      - prometheus
+
+    restart: unless-stopped
+
+  jaeger:
+    image: jaegertracing/jaeger:2.23.0
+    container_name: jaeger
+
+    ports:
+      - "127.0.0.1:16686:16686"
+
+    restart: unless-stopped
+
+volumes:
+  open-webui-data:
+  keycloak-data:
+  prometheus-data:
+  grafana-data:
