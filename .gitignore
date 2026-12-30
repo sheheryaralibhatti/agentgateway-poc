@@ -1,0 +1,3 @@
+auth/private.pem
+auth/*.token
+.env
