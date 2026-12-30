@@ -1,0 +1,45 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ticket-mcp
+  namespace: ai-platform
+
+spec:
+  replicas: 1
+
+  selector:
+    matchLabels:
+      app: ticket-mcp
+
+  template:
+    metadata:
+      labels:
+        app: ticket-mcp
+
+    spec:
+      containers:
+        - name: ticket-mcp
+          image: agentgw-ticket-mcp:latest
+          imagePullPolicy: Never
+
+          ports:
+            - containerPort: 8003
+
+          env:
+            - name: TICKET_API_URL
+              value: "http://ticket-api:8002"
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ticket-mcp
+  namespace: ai-platform
+
+spec:
+  selector:
+    app: ticket-mcp
+
+  ports:
+    - port: 8003
+      targetPort: 8003
